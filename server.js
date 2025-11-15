@@ -20,6 +20,7 @@ app.use(cors({
 
 app.post("/register", userController.register);
 app.post("/login", userController.login);
+app.post("/google-login", userController.googleLogin);
 app.get("/refresh-token", userController.refreshToken)
 
 

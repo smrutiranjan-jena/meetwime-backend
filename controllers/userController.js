@@ -2,7 +2,10 @@ const User = require('../models/userModel')
 const bcrypt = require('bcrypt')
 const jwt = require('jsonwebtoken')
 const generateToken = require('../utils/generateTokens')
+const { OAuth2Client } = require('google-auth-library')
+const crypto = require("crypto");
 const userController = {}
+const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 userController.register = async (req, res) => {
     const { name, email, password, avatar } = req.body
@@ -55,6 +58,67 @@ userController.login = async (req, res) => {
         res.status(500).json({ message: "Server error" });
     }
 }
+
+// Google login
+userController.googleLogin = async (req, res) => {
+    try {
+        const { idToken } = req.body;
+
+        if (!idToken) {
+            return res.status(400).json({ message: "ID token is required" });
+        }
+
+        // Verify the Google token
+        const ticket = await client.verifyIdToken({
+            idToken,
+            audience: process.env.GOOGLE_CLIENT_ID
+        });
+
+        const payload = ticket.getPayload();
+        const email = payload.email;
+        const name = payload.name;
+        const picture = payload.picture;
+
+        // Check if user already exists
+        let user = await User.findOne({ email });
+
+        // If no user, create new one with random password
+        if (!user) {
+            user = await User.create({
+                name,
+                email,
+                avatar: picture,
+                password: crypto.randomBytes(20).toString("hex"), // if we dont make password optional then generate a rndom but it is use less
+            });
+        }
+
+        // Generate tokens
+        const { accessToken, refreshToken } = generateToken(user);
+
+        // Set refresh token cookie
+        res.cookie("refreshToken", refreshToken, {
+            httpOnly: true,
+            sameSite: "lax",
+            secure: process.env.NODE_ENV === "production",
+            path: "/refresh-token",
+            maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
+        });
+
+        // Remove password before sending back
+        const userData = user.toObject();
+        delete userData.password;
+
+        return res.status(200).json({
+            message: "Google login successful",
+            user: userData,
+            accessToken
+        });
+
+    } catch (error) {
+        console.error("Google Login Error:", error);
+        return res.status(500).json({ message: "Google login failed" });
+    }
+};
 
 userController.refreshToken = async (req, res) => {
     try {
