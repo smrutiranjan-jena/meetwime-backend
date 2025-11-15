@@ -1,0 +1,13 @@
+# dependencies
+/node_modules
+
+# environment variables
+.env*
+!.env.example  # keep an example file for reference
+
+# logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
